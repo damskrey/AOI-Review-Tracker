@@ -30,14 +30,51 @@ class MiniMap(QWidget):
     def __init__(self, panel):
         super().__init__()
         self.panel = panel
-        self.setMinimumHeight(220)
+        self.setMinimumHeight(260)
+        self.setToolTip("Scroll to zoom, drag to pan, click a cell to open it")
+        self.reset_view()
+
+    def reset_view(self):
+        self.zoom, self.center, self.press = 1.0, None, None
+        self.update()
 
     def _frame(self):
         ext = self.panel.extent
-        s = min((self.width() - 10) / ext.width(), (self.height() - 10) / ext.height())
-        ox = (self.width() - ext.width() * s) / 2
-        oy = (self.height() - ext.height() * s) / 2
+        s = min((self.width() - 10) / ext.width(),
+                (self.height() - 10) / ext.height()) * self.zoom
+        cx, cy = self.center or (ext.center().x(), ext.center().y())
+        ox = self.width() / 2 - (cx - ext.xMinimum()) * s
+        oy = self.height() / 2 - (ext.yMaximum() - cy) * s
         return ext, s, ox, oy
+
+    def _map_point(self, x, y):
+        ext, s, ox, oy = self._frame()
+        return ext.xMinimum() + (x - ox) / s, ext.yMaximum() - (y - oy) / s
+
+    def zoom_by(self, factor, pos=None):
+        if not self.panel.cells:
+            return
+        x = pos.x() if pos else self.width() / 2
+        y = pos.y() if pos else self.height() / 2
+        before = self._map_point(x, y)
+        self.zoom = max(1.0, min(40.0, self.zoom * factor))
+        if self.zoom == 1.0:
+            return self.reset_view()
+        # keep the point under the cursor in place
+        _ext, s, _ox, _oy = self._frame()
+        self.center = (before[0] - (x - self.width() / 2) / s,
+                       before[1] + (y - self.height() / 2) / s)
+        self.update()
+
+    def follow(self, rect):
+        """Recenter when the active cell is outside the zoomed view."""
+        if self.zoom == 1.0:
+            return
+        left, top = self._map_point(0, 0)
+        right, bottom = self._map_point(self.width(), self.height())
+        if not (left <= rect.xMinimum() and rect.xMaximum() <= right
+                and bottom <= rect.yMinimum() and rect.yMaximum() <= top):
+            self.center = (rect.center().x(), rect.center().y())
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -71,16 +108,42 @@ class MiniMap(QWidget):
             p.setPen(QPen(QColor(0, 90, 255), 2, Qt.PenStyle.DashLine))
             p.drawRect(*rect(view))
 
+    def _pos(self, event):
+        return event.position() if hasattr(event, "position") else event.localPos()
+
+    def wheelEvent(self, event):
+        delta = event.angleDelta().y()
+        if delta:
+            self.zoom_by(1.25 ** (delta / 120), self._pos(event))
+        event.accept()
+
     def mousePressEvent(self, event):
-        if not self.panel.cells:
+        if event.button() == Qt.MouseButton.LeftButton and self.panel.cells:
+            pos = self._pos(event)
+            self.press = [pos.x(), pos.y(), False]  # x, y, dragged
+
+    def mouseMoveEvent(self, event):
+        if not self.press:
             return
-        pos = event.position() if hasattr(event, "position") else event.localPos()
-        ext, s, ox, oy = self._frame()
-        x = ext.xMinimum() + (pos.x() - ox) / s
-        y = ext.yMaximum() - (pos.y() - oy) / s
+        pos = self._pos(event)
+        dx, dy = pos.x() - self.press[0], pos.y() - self.press[1]
+        if not self.press[2] and abs(dx) + abs(dy) < 5:
+            return
+        _ext, s, _ox, _oy = self._frame()
+        cx, cy = self._map_point(self.width() / 2, self.height() / 2)
+        self.center = (cx - dx / s, cy + dy / s)
+        self.press = [pos.x(), pos.y(), True]
+        self.update()
+
+    def mouseReleaseEvent(self, event):
+        press, self.press = self.press, None
+        if not press or press[2] or not self.panel.cells:
+            return
+        x, y = self._map_point(press[0], press[1])
         for i, c in enumerate(self.panel.cells):
             r = c["rect"]
-            if r.xMinimum() <= x <= r.xMaximum() and r.yMinimum() <= y <= r.yMaximum():
+            if (r.xMinimum() <= x <= r.xMaximum()
+                    and r.yMinimum() <= y <= r.yMaximum()):
                 self.panel.go_to(i)
                 return
 
@@ -190,6 +253,10 @@ class ReviewPanel(QWidget):
 
         self.mini = MiniMap(self)
         layout.addWidget(self.mini, 1)
+        row = self._row(layout)
+        self._button(row, "Zoom in", lambda: self.mini.zoom_by(1.5))
+        self._button(row, "Zoom out", lambda: self.mini.zoom_by(1 / 1.5))
+        self._button(row, "Fit", self.mini.reset_view)
         self.info = QLabel("No grid loaded")
         layout.addWidget(self.info)
 
@@ -578,6 +645,7 @@ class ReviewPanel(QWidget):
     def clear(self):
         self.grid, self.cells, self.current = None, [], None
         self.cfg = None
+        self.mini.reset_view()
         self.themes.blockSignals(True)
         self.themes.clear()
         self.themes.blockSignals(False)
@@ -597,6 +665,7 @@ class ReviewPanel(QWidget):
 
     def go_to(self, i):
         self.current = i
+        self.mini.follow(self.cells[i]["rect"])
         self.zoom_current()
         self.refresh_info()
 

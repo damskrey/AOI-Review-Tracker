@@ -9,7 +9,7 @@ about=AOI Review Tracker helps you visually check data across an Area of Interes
     - Grid by cell size in meters or by number of columns and rows, with a preview on the map
     - Separate status and progress for each category (for example buildings, roads, water)
     - Optional layer linking: switching category shows the related layers
-    - Minimap with the AOI boundary, cell status and current view
+    - Zoomable minimap with the AOI boundary, cell status and current view
     - Progress saved in a GeoPackage, so you can resume later
     This plugin supports manual visual review. It does not run automated QC or topology rules.
 version=1.0.0
