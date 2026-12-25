@@ -1,0 +1,23 @@
+[general]
+name=AOI Review Tracker
+qgisMinimumVersion=3.34
+qgisMaximumVersion=4.99
+description=Visually review an AOI cell by cell and track your progress, so nothing gets missed.
+about=AOI Review Tracker helps you visually check data across an Area of Interest without losing track of where you have been.
+    The AOI is split into a grid that you follow in a snake pattern. Mark each cell as OK, Fix or Unsure, and the map moves to the next unreviewed cell.
+    Features:
+    - Grid by cell size in meters or by number of columns and rows, with a preview on the map
+    - Separate status and progress for each category (for example buildings, roads, water)
+    - Optional layer linking: switching category shows the related layers
+    - Minimap with the AOI boundary, cell status and current view
+    - Progress saved in a GeoPackage, so you can resume later
+    This plugin supports manual visual review. It does not run automated QC or topology rules.
+version=1.0.0
+icon=icon.svg
+author=Damar Galih Maulida
+email=damargalih.big@gmail.com
+experimental=False
+deprecated=False
+homepage=https://github.com/damskrey/AOI-Review-Tracker
+repository=https://github.com/damskrey/AOI-Review-Tracker
+tracker=https://github.com/damskrey/AOI-Review-Tracker/issues
